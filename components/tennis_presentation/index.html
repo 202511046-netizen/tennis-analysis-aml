@@ -1,0 +1,1396 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Tennis Presentation Mode</title>
+  <style>
+    :root {
+      --bg: #07120f;
+      --panel: rgba(9, 19, 24, 0.88);
+      --panel-2: rgba(17, 28, 34, 0.92);
+      --line: rgba(238, 244, 232, 0.2);
+      --text: #eef4e8;
+      --muted: #aebcb5;
+      --green: #3f8f65;
+      --clay: #b85b3d;
+      --cyan: #42d9ff;
+      --pink: #f15bd3;
+      --amber: #ffcc4d;
+      --split-left: 47%;
+      --explain-scale: 1;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      background: transparent;
+      color: var(--text);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * {
+      box-sizing: border-box;
+    }
+
+    #root {
+      width: 100%;
+      min-height: 640px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: var(--bg);
+    }
+
+    #root:fullscreen {
+      width: 100vw;
+      height: 100vh;
+      border: 0;
+      border-radius: 0;
+    }
+
+    #root:fullscreen .shell,
+    #root:fullscreen .stage {
+      min-height: 100vh;
+    }
+
+    #root.resizing {
+      cursor: col-resize;
+      user-select: none;
+    }
+
+    .shell {
+      display: grid;
+      grid-template-columns: minmax(360px, var(--split-left)) 10px minmax(420px, 1fr);
+      min-height: 760px;
+    }
+
+    .stage {
+      position: relative;
+      min-width: 0;
+      min-height: 760px;
+      background:
+        linear-gradient(180deg, rgba(10, 20, 24, 0.3), rgba(3, 9, 10, 0.5)),
+        radial-gradient(circle at 20% 10%, rgba(184, 91, 61, 0.22), transparent 32%),
+        #06110e;
+    }
+
+    .splitter {
+      position: relative;
+      z-index: 8;
+      cursor: col-resize;
+      background: rgba(238, 244, 232, 0.12);
+      border-left: 1px solid rgba(238, 244, 232, 0.14);
+      border-right: 1px solid rgba(0, 0, 0, 0.36);
+    }
+
+    .splitter::before {
+      content: "";
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 3px;
+      height: 64px;
+      transform: translate(-50%, -50%);
+      border-radius: 999px;
+      background: rgba(255, 204, 77, 0.72);
+      box-shadow: 0 0 0 4px rgba(255, 204, 77, 0.08);
+    }
+
+    #scene {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+
+    .topbar {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      top: 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      z-index: 5;
+      pointer-events: none;
+    }
+
+    .title {
+      padding: 10px 12px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(5, 13, 16, 0.78);
+      backdrop-filter: blur(8px);
+      min-width: 220px;
+    }
+
+    .title h1 {
+      margin: 0;
+      font-size: 18px;
+      line-height: 1.2;
+      font-weight: 760;
+      letter-spacing: 0;
+    }
+
+    .title p {
+      margin: 4px 0 0;
+      color: var(--muted);
+      font-size: 12px;
+    }
+
+    .metrics {
+      display: grid;
+      grid-template-columns: repeat(4, minmax(76px, 1fr));
+      gap: 8px;
+      max-width: 470px;
+      width: 50%;
+      pointer-events: auto;
+    }
+
+    .metric {
+      padding: 8px 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(5, 13, 16, 0.78);
+      backdrop-filter: blur(8px);
+    }
+
+    .metric span {
+      display: block;
+      color: var(--muted);
+      font-size: 11px;
+      line-height: 1.2;
+      white-space: nowrap;
+    }
+
+    .metric strong {
+      display: block;
+      margin-top: 3px;
+      font-size: 16px;
+      line-height: 1.1;
+      white-space: nowrap;
+    }
+
+    .controls {
+      position: absolute;
+      left: 16px;
+      right: 16px;
+      bottom: 16px;
+      z-index: 5;
+      display: grid;
+      grid-template-columns: auto auto minmax(120px, 1fr) auto;
+      align-items: center;
+      gap: 12px;
+      padding: 10px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: rgba(5, 13, 16, 0.82);
+      backdrop-filter: blur(10px);
+    }
+
+    button {
+      appearance: none;
+      border: 1px solid rgba(238, 244, 232, 0.24);
+      background: #18282f;
+      color: var(--text);
+      border-radius: 8px;
+      min-height: 36px;
+      padding: 0 12px;
+      font-weight: 700;
+      cursor: pointer;
+    }
+
+    button:hover {
+      border-color: rgba(238, 244, 232, 0.48);
+      background: #21343c;
+    }
+
+    button.active {
+      border-color: rgba(255, 204, 77, 0.95);
+      background: #47391c;
+      color: #fff7d6;
+    }
+
+    input[type="range"] {
+      width: 100%;
+      accent-color: var(--amber);
+    }
+
+    .readout {
+      min-width: 104px;
+      text-align: right;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .side {
+      display: grid;
+      grid-template-rows: auto auto auto;
+      align-content: start;
+      gap: 14px;
+      padding: 18px;
+      border-left: 1px solid var(--line);
+      background: linear-gradient(180deg, var(--panel), rgba(6, 12, 16, 0.96));
+      min-width: 0;
+      min-height: 0;
+      font-size: calc(14px * var(--explain-scale));
+    }
+
+    .explain-tools {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+    }
+
+    .zoom-controls {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex: 0 0 auto;
+    }
+
+    .zoom-controls button {
+      min-width: 36px;
+      padding: 0 10px;
+    }
+
+    .zoom-readout {
+      color: var(--muted);
+      font-size: 12px;
+      min-width: 44px;
+      text-align: center;
+    }
+
+    .steps {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .step {
+      display: flex;
+      justify-content: flex-start;
+      align-items: center;
+      width: auto;
+      text-align: left;
+      font-size: calc(13px * var(--explain-scale));
+      min-height: 34px;
+      padding: 0 10px;
+    }
+
+    .panel {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      background: var(--panel-2);
+      padding: 20px;
+      overflow: visible;
+    }
+
+    .panel h2 {
+      margin: 0 0 10px;
+      font-size: calc(28px * var(--explain-scale));
+      line-height: 1.2;
+      letter-spacing: 0;
+    }
+
+    .panel p {
+      margin: 0;
+      color: var(--muted);
+      font-size: calc(16px * var(--explain-scale));
+      line-height: 1.55;
+    }
+
+    .tech {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(calc(250px * var(--explain-scale)), 1fr));
+      gap: 12px;
+      margin-top: 18px;
+      border-top: 1px solid rgba(238, 244, 232, 0.12);
+      padding-top: 16px;
+    }
+
+    .tech h3 {
+      margin: 0 0 8px;
+      color: #dff7e8;
+      font-size: calc(14px * var(--explain-scale));
+      line-height: 1.2;
+      letter-spacing: 0;
+      text-transform: uppercase;
+    }
+
+    .tech section {
+      border: 1px solid rgba(238, 244, 232, 0.12);
+      border-radius: 8px;
+      background: rgba(6, 14, 18, 0.48);
+      padding: 13px;
+    }
+
+    .tech ul {
+      margin: 0;
+      padding-left: 18px;
+      color: var(--muted);
+      font-size: calc(14px * var(--explain-scale));
+      line-height: 1.5;
+    }
+
+    .tech li + li {
+      margin-top: 5px;
+    }
+
+    .tech code {
+      color: #fff0b8;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: calc(12px * var(--explain-scale));
+    }
+
+    .talk-track {
+      margin-top: 16px;
+      border-left: 3px solid var(--amber);
+      padding: 12px 14px;
+      background: rgba(255, 204, 77, 0.08);
+      color: #f8e9b0;
+      font-size: calc(15px * var(--explain-scale));
+      line-height: 1.48;
+      font-weight: 600;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px 16px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .legend div {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .swatch {
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      flex: 0 0 auto;
+    }
+
+    .error {
+      padding: 18px;
+      color: #ffe0d6;
+      font-size: 14px;
+      line-height: 1.45;
+    }
+
+    @media (max-width: 900px) {
+      .shell {
+        grid-template-columns: 1fr;
+      }
+      .splitter {
+        display: none;
+      }
+      .side {
+        border-left: 0;
+        border-top: 1px solid var(--line);
+      }
+      .metrics {
+        display: none;
+      }
+      .stage {
+        min-height: 560px;
+      }
+      .tech {
+        grid-template-columns: 1fr;
+      }
+      .controls {
+        grid-template-columns: auto minmax(100px, 1fr);
+      }
+      .readout {
+        grid-column: 1 / -1;
+        text-align: left;
+      }
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.160.1/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.1/examples/jsm/"
+      }
+    }
+  </script>
+</head>
+<body>
+  <div id="root">
+    <div class="shell">
+      <section class="stage">
+        <canvas id="scene"></canvas>
+        <div class="topbar">
+          <div class="title">
+            <h1>Tennis Analysis Walkthrough</h1>
+            <p id="subtitle">Interactive project presentation</p>
+          </div>
+          <div class="metrics">
+            <div class="metric"><span>Frames</span><strong id="mFrames">0</strong></div>
+            <div class="metric"><span>Ball Rate</span><strong id="mBall">0</strong></div>
+            <div class="metric"><span>Avg Latency</span><strong id="mLatency">0 ms</strong></div>
+            <div class="metric"><span>Effective FPS</span><strong id="mFps">0</strong></div>
+          </div>
+        </div>
+        <div class="controls">
+          <button id="play">Play</button>
+          <button id="fullscreen">Fullscreen</button>
+          <input id="scrub" type="range" min="0" max="0" value="0" />
+          <div class="readout" id="frameReadout">Frame 0</div>
+        </div>
+      </section>
+      <div class="splitter" id="splitter" role="separator" aria-orientation="vertical" title="Drag to resize visualization and explanation"></div>
+      <aside class="side">
+        <div class="explain-tools">
+          <div class="steps" id="steps"></div>
+          <div class="zoom-controls" aria-label="Explanation zoom">
+            <button id="zoomOut" title="Zoom explanation out">-</button>
+            <span class="zoom-readout" id="zoomReadout">100%</span>
+            <button id="zoomIn" title="Zoom explanation in">+</button>
+          </div>
+        </div>
+        <div class="panel">
+          <h2 id="stageTitle">Project Goal</h2>
+          <p id="stageBody"></p>
+          <div class="talk-track" id="talkTrack"></div>
+          <div class="tech" id="techDetails"></div>
+        </div>
+        <div class="panel legend">
+          <div><span class="swatch" style="background: var(--cyan)"></span><span>Near player / P1</span></div>
+          <div><span class="swatch" style="background: var(--pink)"></span><span>Far player / P2</span></div>
+          <div><span class="swatch" style="background: var(--amber)"></span><span>Detected ball and trail</span></div>
+          <div><span class="swatch" style="background: var(--clay)"></span><span>Shot event marker</span></div>
+        </div>
+      </aside>
+    </div>
+  </div>
+
+  <script type="module">
+    const Streamlit = {
+      setComponentReady() {
+        window.parent.postMessage(
+          { isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 },
+          "*"
+        );
+      },
+      setFrameHeight(height) {
+        window.parent.postMessage(
+          { isStreamlitMessage: true, type: "streamlit:setFrameHeight", height },
+          "*"
+        );
+      },
+      RENDER_EVENT: "streamlit:render",
+      events: {
+        addEventListener(type, handler) {
+          window.addEventListener("message", (event) => {
+            if (!event.data || event.data.type !== type) return;
+            handler({ detail: event.data });
+          });
+        },
+      },
+    };
+
+    const root = document.getElementById("root");
+    const canvas = document.getElementById("scene");
+    const shell = document.querySelector(".shell");
+    const splitter = document.getElementById("splitter");
+    const stepsEl = document.getElementById("steps");
+    const stageTitle = document.getElementById("stageTitle");
+    const stageBody = document.getElementById("stageBody");
+    const talkTrack = document.getElementById("talkTrack");
+    const techDetails = document.getElementById("techDetails");
+    const playButton = document.getElementById("play");
+    const fullscreenButton = document.getElementById("fullscreen");
+    const scrub = document.getElementById("scrub");
+    const frameReadout = document.getElementById("frameReadout");
+    const subtitle = document.getElementById("subtitle");
+    const zoomInButton = document.getElementById("zoomIn");
+    const zoomOutButton = document.getElementById("zoomOut");
+    const zoomReadout = document.getElementById("zoomReadout");
+
+    const stageCopy = [
+      {
+        id: "goal",
+        label: "Problem",
+        title: "Automated Tennis Video Understanding",
+        body: "The project turns ordinary match clips into structured tennis analytics: court geometry, player detections, ball movement, pose skeletons, shot events, and presentation-ready artifacts.",
+        talk: "Crux: this is not just model inference; it is a full perception pipeline that turns noisy broadcast video into stable tennis-specific signals.",
+        technical: {
+          "System Design": [
+            "The pipeline is modular: detector -> court mask -> identity assignment -> pose estimation -> temporal shot analytics -> artifacts.",
+            "The UI stores each run as artifacts under <code>output/runs/&lt;timestamp&gt;_&lt;id&gt;</code>, including video, overlays, snapshots, metrics, and replay JSON.",
+            "Presentation Mode is intentionally a replay layer: it consumes <code>presentation_data.json</code> and does not rerun inference.",
+          ],
+          "Engineering Tradeoff": [
+            "Most visual outputs are precomputed once, so the presentation is responsive even when RF-DETR/ViTPose are expensive.",
+            "The 3D scene explains geometry and data flow; the Python pipeline remains the source of truth for ML inference.",
+          ],
+          "What This Enables": [
+            "Inspection of the complete reasoning chain rather than seeing only a final video overlay.",
+            "Each module can be improved independently without rewriting the entire application.",
+            "Saved run artifacts make the system reusable for presentations, debugging, and comparison between experiments.",
+          ],
+        },
+      },
+      {
+        id: "court",
+        label: "Court Keypoints",
+        title: "Court Keypoints Calibrate the Scene",
+        body: "The court model predicts 14 line keypoints. Those points define the court geometry and provide the homography used to place detections on the 3D court.",
+        talk: "Crux: court keypoints are the geometric anchor that converts raw image pixels into meaningful tennis-court coordinates.",
+        technical: {
+          "Training Notebook": [
+            "Notebook: <code>tennis_court_keypoints_training.ipynb</code>.",
+            "Model: ImageNet-pretrained <code>torchvision.models.resnet50</code> with the final FC layer replaced by a <code>14 * 2</code> coordinate regressor.",
+            "Input pipeline: OpenCV image load, RGB conversion, resize to <code>224x224</code>, ImageNet normalization, and coordinate scaling into resized-image space.",
+            "Optimization: <code>MSELoss</code> on flattened keypoint coordinates, Adam optimizer at <code>1e-4</code>, trained for 20 epochs in the notebook.",
+          ],
+          "Geometry Use": [
+            "At inference, predicted points are scaled back to original frame size.",
+            "A homography maps image points to canonical tennis-court coordinates in meters, so player feet and ball positions are projected into court space.",
+            "This is a court-plane projection: it gives reliable ground-plane alignment, while true 3D ball height is not identifiable from one monocular broadcast view.",
+          ],
+          "What This Enables": [
+            "Player positions can be discussed in tennis-court coordinates instead of raw pixels.",
+            "Movement overlays, court-side identity, and trajectory views become more interpretable.",
+            "This is the foundation for future camera calibration and physically plausible 3D ball reconstruction.",
+          ],
+        },
+      },
+      {
+        id: "detection",
+        label: "Detection",
+        title: "RF-DETR Finds Visual Objects",
+        body: "The detector produces person, ball, and racket candidates. In this stage the view shows detection boxes only, matching the raw object-detection output.",
+        talk: "Crux: RF-DETR gives broad visual candidates, then tennis-specific filtering turns generic detections into usable player, ball, and racket evidence.",
+        technical: {
+          "Model": [
+            "Detector: <code>RFDETRLarge</code>, configured by the UI resolution setting.",
+            "Classes used from COCO-style outputs: person, sports ball, and tennis racket.",
+            "Thresholds are exposed in Streamlit, so precision/recall can be tuned live for person and ball detection.",
+          ],
+          "Post-processing": [
+            "The detector first runs at a low raw threshold, then class-specific thresholds filter candidates.",
+            "Racket detections are assigned to the nearest player and later help shot-contact reasoning.",
+            "CPU/GPU selection is controlled by the UI; CPU mode is useful when CUDA memory is occupied.",
+          ],
+          "What This Enables": [
+            "The rest of the pipeline receives structured evidence: player boxes, ball candidates, and racket candidates.",
+            "Threshold controls make the detector behavior explainable and tunable for different clips.",
+            "Detection boxes provide the crop regions needed by the pose-estimation stage.",
+          ],
+        },
+      },
+      {
+        id: "identity",
+        label: "Identity",
+        title: "Court-Side Assignment Replaces Tracking",
+        body: "Because this is a fixed tennis view, identity is simplified to court position. The near and far players are assigned consistently frame by frame.",
+        talk: "Crux: identity is solved by exploiting tennis geometry instead of adding a heavier tracking or re-identification stack.",
+        technical: {
+          "Identity Logic": [
+            "Instead of SORT/DeepSORT/ByteTrack, the system uses fixed-camera tennis geometry.",
+            "After exclusion-zone filtering, the two best player candidates are assigned by court-side/spatial order.",
+            "This avoids ID-switch problems and removes dependence on a temporal re-identification model.",
+          ],
+          "Assumptions": [
+            "The camera is mostly fixed and both primary players are visible often enough.",
+            "This approach is intentionally simple and robust for broadcast-style clips, but it is less general than full multi-object tracking.",
+          ],
+          "What This Enables": [
+            "Near-player and far-player statistics remain stable across frames without a separate tracker.",
+            "Shot counts and movement summaries can be attributed to the correct side of the court.",
+            "The design stays lightweight enough for a student project while still using domain knowledge intelligently.",
+          ],
+        },
+      },
+      {
+        id: "pose",
+        label: "Pose",
+        title: "ViTPose Extracts Player Skeletons",
+        body: "Each player crop is passed through ViTPose to get 17 COCO keypoints. The presentation keeps this stage abstract and shows the player detection boxes used as pose-estimation inputs.",
+        talk: "Crux: pose turns a player box into biomechanics evidence, especially wrist locations that make shot-contact reasoning inspectable.",
+        technical: {
+          "Model Flow": [
+            "Pose model: Hugging Face <code>VitPoseForPoseEstimation</code> with <code>VitPoseImageProcessor</code>.",
+            "Each detected player box is cropped independently, padded, converted to RGB/PIL, and passed as a single-person pose-estimation input.",
+            "The model returns 17 COCO keypoints with confidence scores; keypoints are offset back from crop coordinates to full-frame coordinates.",
+          ],
+          "Why It Matters": [
+            "Wrist keypoints become motion features for shot-contact detection.",
+            "Pose failures are tolerated: missing keypoints do not stop the frame pipeline; downstream features use confidence gates and zero/default values.",
+          ],
+          "What This Enables": [
+            "The system can reason about body motion instead of relying only on bounding boxes.",
+            "Wrist and joint positions provide evidence for contact timing and shot mechanics.",
+            "Pose snapshots become useful qualitative artifacts for explaining model behavior.",
+          ],
+        },
+      },
+      {
+        id: "shots",
+        label: "Shots",
+        title: "Ball Kinks and Player Proximity Detect Shots",
+        body: "Shot events are inferred from ball trajectory changes, acceleration, and proximity to wrists, rackets, and player boxes.",
+        talk: "Crux: shots are detected through interpretable temporal evidence, not a black-box event classifier: ball motion must change near a plausible hitter.",
+        technical: {
+          "Temporal Signals": [
+            "The shot detector keeps a short ball-position history and computes speed, acceleration, and trajectory angle changes.",
+            "Contact likelihood combines proximity to wrists, racket boxes, and player bounding boxes with scale-aware gates.",
+            "A cooldown suppresses duplicate detections around the same hit.",
+          ],
+          "Engineering Detail": [
+            "The logic intentionally mixes geometric heuristics with learned detections, making it inspectable for a professor-style walkthrough.",
+            "Debug reports can record rejected events, missing-ball frames, cooldown suppression, and accepted shots.",
+          ],
+          "What This Enables": [
+            "The project can move from frame-level detection to rally-level event understanding.",
+            "Shot events create anchors for later modules such as shot quality, stroke type, and tactical summaries.",
+            "Because the rules are interpretable, false positives can be diagnosed and tuned.",
+          ],
+        },
+      },
+      {
+        id: "analytics",
+        label: "Outputs",
+        title: "Presentation-Ready Analytics",
+        body: "The run produces an annotated video, movement overlay, pose cards, summary metrics, shot events, and replay data that can be inspected without rerunning the ML models.",
+        talk: "Crux: every output artifact exists to make the pipeline auditable: video overlays, pose cards, trajectories, and replay JSON all support inspection.",
+        technical: {
+          "Evaluation Signals": [
+            "The summary metrics are not decorative: they expose whether the run has enough player frames, ball frames, and effective FPS to trust the downstream analysis.",
+            "Shot events are inspectable against the annotated video and the trajectory overlay, which makes failure cases easier to explain than a black-box event label.",
+            "The movement overlay provides a compact sanity check for identity assignment and court-side consistency over time.",
+          ],
+          "Artifacts": [
+            "The analyzer writes browser-compatible video, movement overlay, shot pose cards, and <code>presentation_data.json</code>.",
+            "The replay JSON contains sampled frame detections, ball positions, player boxes, pose keypoints, court homography, shot events, and summary metrics.",
+            "Because the presentation consumes saved artifacts, old analyses can be used for a viva-style explanation without spending time rerunning inference.",
+          ],
+          "What This Enables": [
+            "Results can be presented, replayed, and audited without recomputing expensive models.",
+            "The same run data can support reports, dashboards, debugging, and future model evaluation.",
+            "The project already has a clean artifact boundary, which is important for extending it into a larger system.",
+          ],
+        },
+      },
+      {
+        id: "possibilities",
+        label: "Possibilities",
+        title: "A Strong Phase One for a Larger Tennis Intelligence System",
+        body: "The current project establishes the hard base layer: court geometry, object detections, pose signals, ball movement, event anchors, and reusable artifacts. Many higher-level ML features can be built on top of this foundation.",
+        talk: "Crux: phase one proves that raw match video can be converted into structured tennis data; phase two can focus on richer prediction, coaching, and analytics.",
+        technical: {
+          "Immediate Extensions": [
+            "Proper 3D ball trajectory using stronger camera calibration, court geometry, temporal smoothing, and physics constraints.",
+            "Stroke classification using pose windows, racket cues, and ball-contact events as training anchors.",
+            "Shot quality estimation from ball speed proxy, placement, depth, angle, player balance, and contact timing.",
+          ],
+          "Player Analytics": [
+            "Player fatigue detection from movement load, recovery time, pose stability, and declining court coverage.",
+            "Tactical summaries such as rally direction, player positioning tendencies, and pressure patterns.",
+            "Consistency metrics across rallies: detection reliability, shot timing stability, and movement asymmetry.",
+          ],
+          "Product Direction": [
+            "A coach-facing dashboard could compare rallies, highlight key moments, and export annotated clips.",
+            "A dataset-building workflow could use current artifacts to label future supervised models faster.",
+            "The architecture can evolve from interpretable heuristics to learned temporal models once enough structured run data is collected.",
+          ],
+        },
+      },
+    ];
+
+    let THREE = null;
+    let OrbitControls = null;
+    let renderer = null;
+    let scene = null;
+    let camera = null;
+    let controls = null;
+    let data = null;
+    let frameIndex = 0;
+    let activeStage = 2;
+    let playing = false;
+    let lastTick = 0;
+    let playTimer = null;
+    let lastPlayToggleAt = 0;
+    let courtGroup = null;
+    let courtKeypointGroup = null;
+    let playersGroup = null;
+    let ballGroup = null;
+    let poseGroup = null;
+    let shotGroup = null;
+    let trailLine = null;
+    let resizeObserver = null;
+    let dataSignature = "";
+    let courtBounds = null;
+    let splitLeft = Number(localStorage.getItem("tennisPresentationSplit") || 47);
+    let explainZoom = Number(localStorage.getItem("tennisPresentationZoom") || 1);
+
+    function setHeight() {
+      Streamlit.setFrameHeight(Math.ceil(root.getBoundingClientRect().height || 720) + 8);
+    }
+
+    function showError(message) {
+      root.innerHTML = `<div class="error">${message}</div>`;
+      setHeight();
+    }
+
+    function applySplit(nextValue) {
+      splitLeft = Math.max(28, Math.min(72, Number(nextValue) || 47));
+      root.style.setProperty("--split-left", `${splitLeft}%`);
+      localStorage.setItem("tennisPresentationSplit", String(splitLeft));
+      resize();
+    }
+
+    function applyZoom(nextValue) {
+      explainZoom = Math.max(0.78, Math.min(1.42, Number(nextValue) || 1));
+      root.style.setProperty("--explain-scale", String(explainZoom));
+      zoomReadout.textContent = `${Math.round(explainZoom * 100)}%`;
+      localStorage.setItem("tennisPresentationZoom", String(explainZoom));
+      setHeight();
+    }
+
+    function beginSplitDrag(event) {
+      event.preventDefault();
+      root.classList.add("resizing");
+      splitter.setPointerCapture?.(event.pointerId);
+
+      const move = (moveEvent) => {
+        const rect = shell.getBoundingClientRect();
+        const pct = ((moveEvent.clientX - rect.left) / Math.max(1, rect.width)) * 100;
+        applySplit(pct);
+      };
+      const end = () => {
+        root.classList.remove("resizing");
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", end);
+        window.removeEventListener("pointercancel", end);
+      };
+
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", end);
+      window.addEventListener("pointercancel", end);
+      move(event);
+    }
+
+    function safeFrames() {
+      return (data && Array.isArray(data.frames)) ? data.frames : [];
+    }
+
+    function currentFrame() {
+      const frames = safeFrames();
+      return frames[Math.min(frameIndex, Math.max(0, frames.length - 1))] || null;
+    }
+
+    function computeCourtBounds() {
+      const samples = [];
+      safeFrames().forEach((frame) => {
+        (frame.players || []).forEach((player) => {
+          if (!player.box) return;
+          samples.push([player.box.cx, player.box.y2]);
+        });
+        if (frame.ball) samples.push([frame.ball.cx, frame.ball.cy]);
+      });
+      const meta = data.metadata || {};
+      const w = Math.max(1, Number(meta.frame_width || 1920));
+      const h = Math.max(1, Number(meta.frame_height || 1080));
+      if (samples.length < 4) {
+        return { minX: 0, maxX: w, minY: 0, maxY: h };
+      }
+      const xs = samples.map((p) => Number(p[0])).sort((a, b) => a - b);
+      const ys = samples.map((p) => Number(p[1])).sort((a, b) => a - b);
+      const pick = (arr, q) => arr[Math.max(0, Math.min(arr.length - 1, Math.floor(arr.length * q)))];
+      let minX = pick(xs, 0.04);
+      let maxX = pick(xs, 0.96);
+      let minY = pick(ys, 0.04);
+      let maxY = pick(ys, 0.96);
+      const padX = Math.max((maxX - minX) * 0.22, w * 0.08);
+      const padY = Math.max((maxY - minY) * 0.18, h * 0.08);
+      minX = Math.max(0, minX - padX);
+      maxX = Math.min(w, maxX + padX);
+      minY = Math.max(0, minY - padY);
+      maxY = Math.min(h, maxY + padY);
+      if (maxX - minX < w * 0.18) {
+        minX = 0;
+        maxX = w;
+      }
+      if (maxY - minY < h * 0.18) {
+        minY = 0;
+        maxY = h;
+      }
+      return { minX, maxX, minY, maxY };
+    }
+
+    function clamp01(v) {
+      return Math.max(0, Math.min(1, v));
+    }
+
+    function courtPosition(x, y) {
+      const projected = projectImageToCourt(x, y);
+      if (projected) {
+        return new THREE.Vector3(projected.x, 0.05, projected.z);
+      }
+      const bounds = courtBounds || computeCourtBounds();
+      const px = clamp01((Number(x || 0) - bounds.minX) / Math.max(1, bounds.maxX - bounds.minX));
+      const py = clamp01((Number(y || 0) - bounds.minY) / Math.max(1, bounds.maxY - bounds.minY));
+      const nx = (px - 0.5) * 10.6;
+      const nz = (py - 0.5) * 22.8;
+      return new THREE.Vector3(nx, 0.05, nz);
+    }
+
+    function projectImageToCourt(x, y) {
+      const h = data?.court?.image_to_court_homography;
+      if (!Array.isArray(h) || h.length !== 3) return null;
+      const px = Number(x || 0);
+      const py = Number(y || 0);
+      const den = h[2][0] * px + h[2][1] * py + h[2][2];
+      if (!Number.isFinite(den) || Math.abs(den) < 1e-6) return null;
+      const cx = (h[0][0] * px + h[0][1] * py + h[0][2]) / den;
+      const cz = (h[1][0] * px + h[1][1] * py + h[1][2]) / den;
+      if (!Number.isFinite(cx) || !Number.isFinite(cz)) return null;
+      return {
+        x: Math.max(-6.4, Math.min(6.4, cx)),
+        z: Math.max(-12.9, Math.min(12.9, cz)),
+      };
+    }
+
+    function makeTextSprite(text, color = "#eef4e8") {
+      const c = document.createElement("canvas");
+      c.width = 256;
+      c.height = 80;
+      const ctx = c.getContext("2d");
+      ctx.clearRect(0, 0, c.width, c.height);
+      ctx.font = "700 28px sans-serif";
+      ctx.fillStyle = "rgba(5, 13, 16, 0.72)";
+      ctx.fillRect(8, 12, 240, 46);
+      ctx.strokeStyle = "rgba(238, 244, 232, 0.3)";
+      ctx.strokeRect(8, 12, 240, 46);
+      ctx.fillStyle = color;
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(String(text).slice(0, 16), 128, 36);
+      const texture = new THREE.CanvasTexture(c);
+      const material = new THREE.SpriteMaterial({ map: texture, transparent: true });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(1.8, 0.56, 1);
+      return sprite;
+    }
+
+    function disposeGroup(group) {
+      if (!group) return;
+      group.traverse((obj) => {
+        if (obj.geometry) obj.geometry.dispose();
+        if (obj.material) {
+          if (Array.isArray(obj.material)) obj.material.forEach((m) => m.dispose());
+          else obj.material.dispose();
+        }
+      });
+      group.removeFromParent();
+    }
+
+    function createCourt() {
+      courtGroup = new THREE.Group();
+      scene.add(courtGroup);
+
+      const courtMat = new THREE.MeshStandardMaterial({ color: 0x2f7d55, roughness: 0.78 });
+      const court = new THREE.Mesh(new THREE.BoxGeometry(10.97, 0.08, 23.77), courtMat);
+      court.position.y = -0.04;
+      court.receiveShadow = true;
+      courtGroup.add(court);
+
+      const runMat = new THREE.MeshStandardMaterial({ color: 0xb85b3d, roughness: 0.82 });
+      const run = new THREE.Mesh(new THREE.BoxGeometry(14.4, 0.04, 28.0), runMat);
+      run.position.y = -0.09;
+      run.receiveShadow = true;
+      courtGroup.add(run);
+      courtGroup.add(court);
+
+      const lineMat = new THREE.LineBasicMaterial({ color: 0xf4f7ee });
+      function addLine(points) {
+        const geom = new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(p[0], 0.03, p[1])));
+        courtGroup.add(new THREE.Line(geom, lineMat));
+      }
+      const x = 10.97 / 2;
+      const z = 23.77 / 2;
+      addLine([[-x, -z], [x, -z], [x, z], [-x, z], [-x, -z]]);
+      addLine([[-x, 0], [x, 0]]);
+      addLine([[-4.115, -z], [-4.115, z]]);
+      addLine([[4.115, -z], [4.115, z]]);
+      addLine([[-x, -6.4], [x, -6.4]]);
+      addLine([[-x, 6.4], [x, 6.4]]);
+      addLine([[0, -6.4], [0, 6.4]]);
+
+      const netMat = new THREE.MeshStandardMaterial({ color: 0x1c2428, transparent: true, opacity: 0.72 });
+      const net = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.9, 0.08), netMat);
+      net.position.y = 0.45;
+      courtGroup.add(net);
+    }
+
+    function createScene() {
+      scene = new THREE.Scene();
+      scene.background = new THREE.Color(0x06110e);
+      camera = new THREE.PerspectiveCamera(48, 1, 0.1, 100);
+      camera.position.set(9.8, 10.2, 15.4);
+
+      renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: false });
+      renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+      renderer.shadowMap.enabled = true;
+
+      const ambient = new THREE.HemisphereLight(0xddeeff, 0x1b211d, 1.15);
+      scene.add(ambient);
+      const key = new THREE.DirectionalLight(0xffffff, 1.8);
+      key.position.set(6, 12, 8);
+      key.castShadow = true;
+      scene.add(key);
+
+      createCourt();
+
+      playersGroup = new THREE.Group();
+      ballGroup = new THREE.Group();
+      poseGroup = new THREE.Group();
+      shotGroup = new THREE.Group();
+      courtKeypointGroup = new THREE.Group();
+      scene.add(courtKeypointGroup, playersGroup, ballGroup, poseGroup, shotGroup);
+
+      controls = new OrbitControls(camera, canvas);
+      controls.target.set(0, 0, 0);
+      controls.enableDamping = true;
+      controls.maxPolarAngle = Math.PI * 0.48;
+      controls.minDistance = 9;
+      controls.maxDistance = 36;
+    }
+
+    function resize() {
+      if (!renderer || !camera) return;
+      const rect = canvas.parentElement.getBoundingClientRect();
+      const width = Math.max(320, Math.floor(rect.width));
+      const height = Math.max(520, Math.floor(rect.height));
+      renderer.setSize(width, height, false);
+      camera.aspect = width / height;
+      camera.updateProjectionMatrix();
+      setHeight();
+    }
+
+    function updateMetrics() {
+      const summary = data.summary || {};
+      const meta = data.metadata || {};
+      document.getElementById("mFrames").textContent = String(summary.frames || safeFrames().length || 0);
+      document.getElementById("mBall").textContent = String(summary.ball_det_rate ?? 0);
+      document.getElementById("mLatency").textContent = `${summary.avg_ms ?? 0} ms`;
+      document.getElementById("mFps").textContent = String(summary.eff_fps ?? 0);
+      subtitle.textContent = `${meta.pipeline?.detector || "RF-DETR"} + ${meta.pipeline?.pose || "pose"} + ${meta.pipeline?.projection || "court projection"}`;
+    }
+
+    function updateStagePanel() {
+      const stage = stageCopy[activeStage] || stageCopy[0];
+      stageTitle.textContent = stage.title;
+      stageBody.textContent = stage.body;
+      talkTrack.textContent = stage.talk || "";
+      techDetails.innerHTML = Object.entries(stage.technical || {}).map(([heading, items]) => {
+        const list = items.map((item) => `<li>${item}</li>`).join("");
+        return `<section><h3>${heading}</h3><ul>${list}</ul></section>`;
+      }).join("");
+      [...stepsEl.children].forEach((button, idx) => button.classList.toggle("active", idx === activeStage));
+      renderFrame();
+    }
+
+    function buildSteps() {
+      stepsEl.innerHTML = "";
+      stageCopy.forEach((stage, idx) => {
+        const button = document.createElement("button");
+        button.className = "step";
+        button.textContent = `${idx + 1}. ${stage.label}`;
+        button.addEventListener("click", () => {
+          activeStage = idx;
+          updateStagePanel();
+        });
+        stepsEl.appendChild(button);
+      });
+    }
+
+    function drawCourtKeypoints() {
+      disposeGroup(courtKeypointGroup);
+      courtKeypointGroup = new THREE.Group();
+      scene.add(courtKeypointGroup);
+      if (activeStage < 1) return;
+
+      const world = data?.court?.world_keypoints;
+      if (!Array.isArray(world) || !world.length) return;
+
+      const kpMat = new THREE.MeshBasicMaterial({ color: 0x7cffb2 });
+      const lineMat = new THREE.LineBasicMaterial({ color: 0x7cffb2, transparent: true, opacity: 0.92 });
+      const linePairs = [
+        [0, 1], [2, 3], [0, 2], [1, 3],
+        [4, 5], [6, 7], [4, 6], [5, 7],
+        [8, 9], [10, 11], [12, 13],
+      ];
+
+      world.forEach((pt, idx) => {
+        if (!Array.isArray(pt) || pt.length < 2) return;
+        const pos = new THREE.Vector3(Number(pt[0]), 0.09, Number(pt[1]));
+        const marker = new THREE.Mesh(new THREE.SphereGeometry(0.12, 16, 16), kpMat);
+        marker.position.copy(pos);
+        courtKeypointGroup.add(marker);
+
+        if (activeStage === 1) {
+          const label = makeTextSprite(String(idx), "#bfffd5");
+          label.position.set(pos.x, 0.62, pos.z);
+          label.scale.set(0.7, 0.24, 1);
+          courtKeypointGroup.add(label);
+        }
+      });
+
+      linePairs.forEach(([a, b]) => {
+        if (!world[a] || !world[b]) return;
+        const geom = new THREE.BufferGeometry().setFromPoints([
+          new THREE.Vector3(Number(world[a][0]), 0.075, Number(world[a][1])),
+          new THREE.Vector3(Number(world[b][0]), 0.075, Number(world[b][1])),
+        ]);
+        courtKeypointGroup.add(new THREE.Line(geom, lineMat));
+      });
+    }
+
+    function addDetectionBox(group, pos, color, player) {
+      const box = player.box;
+      const meta = data.metadata || {};
+      const frameW = Math.max(1, Number(meta.frame_width || 1920));
+      const frameH = Math.max(1, Number(meta.frame_height || 1080));
+      const width = Math.max(0.45, Math.min(1.4, ((box.x2 - box.x1) / frameW) * 12));
+      const height = Math.max(0.9, Math.min(2.1, ((box.y2 - box.y1) / frameH) * 7.5));
+      const geom = new THREE.BufferGeometry().setFromPoints([
+        new THREE.Vector3(-width / 2, 0, 0),
+        new THREE.Vector3(width / 2, 0, 0),
+        new THREE.Vector3(width / 2, height, 0),
+        new THREE.Vector3(-width / 2, height, 0),
+        new THREE.Vector3(-width / 2, 0, 0),
+      ]);
+      const rect = new THREE.Line(
+        geom,
+        new THREE.LineBasicMaterial({ color, linewidth: 2 })
+      );
+      rect.position.set(pos.x, 0.08, pos.z);
+      group.add(rect);
+
+      const fill = new THREE.Mesh(
+        new THREE.PlaneGeometry(width, height),
+        new THREE.MeshBasicMaterial({ color, transparent: true, opacity: 0.14, side: THREE.DoubleSide })
+      );
+      fill.position.set(pos.x, height / 2 + 0.08, pos.z - 0.01);
+      group.add(fill);
+
+      const label = makeTextSprite(`${player.name || player.role.toUpperCase()} box`, player.role === "p2" ? "#ffd8fa" : "#d8f7ff");
+      label.position.set(pos.x, height + 0.44, pos.z);
+      group.add(label);
+    }
+
+    function drawPlayers(frame) {
+      disposeGroup(playersGroup);
+      playersGroup = new THREE.Group();
+      scene.add(playersGroup);
+
+      const visible = activeStage >= 2;
+      if (!visible || !frame) return;
+
+      const players = Array.isArray(frame.players) ? frame.players : [];
+      players.forEach((player) => {
+        if (!player.box) return;
+        const color = player.role === "p2" ? 0xf15bd3 : 0x42d9ff;
+        const pos = courtPosition(player.box.cx, player.box.y2);
+        const h = Math.max(1.0, Math.min(1.8, (player.box.y2 - player.box.y1) / Math.max(1, data.metadata.frame_height || 1080) * 7.5));
+        if (activeStage >= 2) {
+          addDetectionBox(playersGroup, pos, color, player);
+        }
+
+        const base = new THREE.Mesh(
+          new THREE.RingGeometry(0.32, 0.42, 28),
+          new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide, transparent: true, opacity: 0.75 })
+        );
+        base.rotation.x = -Math.PI / 2;
+        base.position.set(pos.x, 0.06, pos.z);
+        playersGroup.add(base);
+
+        if (activeStage >= 3) {
+          const label = makeTextSprite(player.name || player.role.toUpperCase(), player.role === "p2" ? "#ffd8fa" : "#d8f7ff");
+          label.position.set(pos.x, h + 0.9, pos.z);
+          playersGroup.add(label);
+        }
+      });
+    }
+
+    function drawBall(frame) {
+      disposeGroup(ballGroup);
+      ballGroup = new THREE.Group();
+      scene.add(ballGroup);
+      if (activeStage < 2) return;
+
+      const pastBallFrames = safeFrames().slice(0, frameIndex + 1).filter((f) => f.ball);
+      const frames = pastBallFrames;
+
+      if (frames.length > 1) {
+        const pts = frames.map((f, idx) => {
+          const p = courtPosition(f.ball.cx, f.ball.cy);
+          const netClearanceCue = Math.max(0, 1 - Math.abs(p.z) / 2.4) * 1.05;
+          const temporalCue = Math.sin((idx / Math.max(1, frames.length - 1)) * Math.PI) * 0.28;
+          p.y = 0.28 + netClearanceCue + temporalCue;
+          return p;
+        });
+        const curve = new THREE.CatmullRomCurve3(pts);
+        const tube = new THREE.Mesh(
+          new THREE.TubeGeometry(curve, Math.max(12, pts.length * 2), 0.035, 8, false),
+          new THREE.MeshBasicMaterial({ color: 0xffcc4d, transparent: true, opacity: activeStage >= 4 ? 0.98 : 0.78 })
+        );
+        ballGroup.add(tube);
+
+        const pointMat = new THREE.MeshBasicMaterial({ color: 0xfff0a6, transparent: true, opacity: 0.6 });
+        pts.forEach((p, idx) => {
+          if (idx % Math.max(1, Math.floor(pts.length / 22)) !== 0 && idx !== pts.length - 1) return;
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.055, 10, 10), pointMat);
+          dot.position.copy(p);
+          ballGroup.add(dot);
+        });
+      }
+
+      if (!frame || !frame.ball) return;
+      const pos = courtPosition(frame.ball.cx, frame.ball.cy);
+      const netClearanceCue = Math.max(0, 1 - Math.abs(pos.z) / 2.4) * 1.05;
+      const ball = new THREE.Mesh(
+        new THREE.SphereGeometry(0.17, 24, 24),
+        new THREE.MeshStandardMaterial({ color: 0xffcc4d, emissive: 0xffb000, emissiveIntensity: 0.55, roughness: 0.35 })
+      );
+      ball.position.set(pos.x, 0.44 + netClearanceCue, pos.z);
+      ball.castShadow = true;
+      ballGroup.add(ball);
+    }
+
+    function drawPose(frame) {
+      disposeGroup(poseGroup);
+      poseGroup = new THREE.Group();
+      scene.add(poseGroup);
+      if (activeStage < 4 || !frame) return;
+
+      const skeleton = [
+        [0, 1], [0, 2], [1, 3], [2, 4],
+        [5, 6], [5, 7], [7, 9], [6, 8], [8, 10],
+        [5, 11], [6, 12], [11, 12],
+        [11, 13], [13, 15], [12, 14], [14, 16],
+      ];
+
+      (frame.players || []).forEach((player) => {
+        if (!player.box || !Array.isArray(player.keypoints) || player.keypoints.length === 0) return;
+
+        const color = player.role === "p2" ? 0xf15bd3 : 0x42d9ff;
+        const anchor = courtPosition(player.box.cx, player.box.y2);
+        const boxW = Math.max(1, player.box.x2 - player.box.x1);
+        const boxH = Math.max(1, player.box.y2 - player.box.y1);
+        const height = Math.max(1.0, Math.min(1.9, (player.box.y2 - player.box.y1) / Math.max(1, data.metadata.frame_height || 1080) * 7.5));
+        const widthScale = 1.0;
+
+        const points = player.keypoints.map((kp) => {
+          if (!kp || Number(kp[2]) < 0.25) return null;
+          const lx = (Number(kp[0]) - player.box.cx) / boxW * widthScale;
+          const ly = (player.box.y2 - Number(kp[1])) / boxH * height + 0.12;
+          return new THREE.Vector3(anchor.x + lx, ly, anchor.z);
+        });
+
+        const dotMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
+        const boneMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity: 0.95 });
+        const glowMat = new THREE.LineBasicMaterial({ color: 0xffcc4d, transparent: true, opacity: 0.42 });
+
+        skeleton.forEach(([a, b]) => {
+          if (!points[a] || !points[b]) return;
+          const glow = new THREE.BufferGeometry().setFromPoints([
+            points[a].clone().add(new THREE.Vector3(0, 0, -0.015)),
+            points[b].clone().add(new THREE.Vector3(0, 0, -0.015)),
+          ]);
+          poseGroup.add(new THREE.Line(glow, glowMat));
+
+          const geom = new THREE.BufferGeometry().setFromPoints([points[a], points[b]]);
+          poseGroup.add(new THREE.Line(geom, boneMat));
+        });
+
+        points.forEach((pt) => {
+          if (!pt) return;
+          const dot = new THREE.Mesh(new THREE.SphereGeometry(0.045, 10, 10), dotMat);
+          dot.position.copy(pt);
+          poseGroup.add(dot);
+        });
+      });
+    }
+
+    function drawShots(frame) {
+      disposeGroup(shotGroup);
+      shotGroup = new THREE.Group();
+      scene.add(shotGroup);
+      if (activeStage < 5) return;
+
+      const shots = Array.isArray(data.shots) ? data.shots : [];
+      shots.forEach((shot) => {
+        if (!shot.pos || shot.pos.length < 2) return;
+        const p = courtPosition(shot.pos[0], shot.pos[1]);
+        const age = frame ? Math.abs(Number(shot.frame) - Number(frame.idx)) : 9999;
+        const scale = age < 18 ? 1.25 : 0.72;
+        const ring = new THREE.Mesh(
+          new THREE.TorusGeometry(0.34 * scale, 0.035, 8, 36),
+          new THREE.MeshBasicMaterial({ color: 0xb85b3d })
+        );
+        ring.position.set(p.x, 0.12, p.z);
+        ring.rotation.x = Math.PI / 2;
+        shotGroup.add(ring);
+      });
+    }
+
+    function renderFrame() {
+      const frame = currentFrame();
+      const frames = safeFrames();
+      scrub.max = String(Math.max(0, frames.length - 1));
+      scrub.value = String(frameIndex);
+      const playState = playing ? "Playing" : "Paused";
+      frameReadout.textContent = frame ? `${playState} · Frame ${frame.idx} (${frameIndex + 1}/${frames.length})` : `${playState} · Frame 0`;
+      drawCourtKeypoints();
+      drawPlayers(frame);
+      drawBall(frame);
+      drawPose(frame);
+      drawShots(frame);
+    }
+
+    function stepPlayback() {
+      const frames = safeFrames();
+      if (!playing || !frames.length) return;
+      frameIndex = (frameIndex + 1) % frames.length;
+      renderFrame();
+    }
+
+    function setPlaying(nextPlaying) {
+      playing = Boolean(nextPlaying);
+      playButton.textContent = playing ? "Pause" : "Play";
+      if (playTimer) {
+        clearInterval(playTimer);
+        playTimer = null;
+      }
+      if (playing) {
+        playTimer = setInterval(stepPlayback, 140);
+      }
+      renderFrame();
+    }
+
+    function togglePlayback(event) {
+      if (event) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
+      const now = performance.now();
+      if (now - lastPlayToggleAt < 220) return;
+      lastPlayToggleAt = now;
+      const frames = safeFrames();
+      if (!frames.length) {
+        frameReadout.textContent = "No replay frames exported";
+        return;
+      }
+      setPlaying(!playing);
+      if (playing) stepPlayback();
+    }
+
+    function animate(time) {
+      requestAnimationFrame(animate);
+      if (controls) controls.update();
+      if (renderer && scene && camera) renderer.render(scene, camera);
+    }
+
+    function applyData(nextData) {
+      const nextSignature = JSON.stringify({
+        output: nextData?.metadata?.input_path || "",
+        frames: nextData?.frames?.length || 0,
+        first: nextData?.frames?.[0]?.idx ?? null,
+        last: nextData?.frames?.[Math.max(0, (nextData?.frames?.length || 1) - 1)]?.idx ?? null,
+      });
+      const sameData = nextSignature === dataSignature;
+      data = nextData || {};
+      dataSignature = nextSignature;
+      courtBounds = computeCourtBounds();
+      const frames = safeFrames();
+      if (!sameData) {
+        frameIndex = 0;
+        setPlaying(false);
+      }
+      frameIndex = Math.min(frameIndex, Math.max(0, frames.length - 1));
+      updateMetrics();
+      updateStagePanel();
+      renderFrame();
+      resize();
+    }
+
+    async function initThree() {
+      try {
+        THREE = await import("three");
+        const controlsModule = await import("three/addons/controls/OrbitControls.js");
+        OrbitControls = controlsModule.OrbitControls;
+      } catch (err) {
+        showError("Three.js could not be loaded. Check internet access for cdn.jsdelivr.net, then reload Presentation Mode.");
+        return false;
+      }
+      createScene();
+      applySplit(splitLeft);
+      applyZoom(explainZoom);
+      resizeObserver = new ResizeObserver(resize);
+      resizeObserver.observe(canvas.parentElement);
+      window.addEventListener("resize", resize);
+      splitter.addEventListener("pointerdown", beginSplitDrag);
+      splitter.addEventListener("dblclick", () => applySplit(47));
+      zoomOutButton.addEventListener("click", () => applyZoom(explainZoom - 0.08));
+      zoomInButton.addEventListener("click", () => applyZoom(explainZoom + 0.08));
+      playButton.addEventListener("click", togglePlayback);
+      playButton.addEventListener("pointerup", togglePlayback);
+      playButton.addEventListener("touchend", togglePlayback, { passive: false });
+      fullscreenButton.addEventListener("click", async () => {
+        try {
+          if (!document.fullscreenElement) {
+            await root.requestFullscreen();
+            fullscreenButton.textContent = "Exit Fullscreen";
+          } else {
+            await document.exitFullscreen();
+            fullscreenButton.textContent = "Fullscreen";
+          }
+          setTimeout(resize, 80);
+        } catch (err) {
+          fullscreenButton.textContent = "Fullscreen unavailable";
+          setTimeout(() => { fullscreenButton.textContent = "Fullscreen"; }, 1800);
+        }
+      });
+      document.addEventListener("fullscreenchange", () => {
+        fullscreenButton.textContent = document.fullscreenElement ? "Exit Fullscreen" : "Fullscreen";
+        resize();
+      });
+      scrub.addEventListener("input", () => {
+        frameIndex = Number(scrub.value || 0);
+        renderFrame();
+      });
+      buildSteps();
+      requestAnimationFrame(animate);
+      return true;
+    }
+
+    Streamlit.events.addEventListener(Streamlit.RENDER_EVENT, async (event) => {
+      const args = event.detail.args || {};
+      if (!renderer) {
+        const ok = await initThree();
+        if (!ok) return;
+      }
+      applyData(args.data || {});
+    });
+
+    Streamlit.setComponentReady();
+    setHeight();
+  </script>
+</body>
+</html>

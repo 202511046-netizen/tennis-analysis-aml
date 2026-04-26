@@ -1,0 +1,24 @@
+# Tennis Analysis Pipeline — Requirements
+# Install: pip install -r requirements.txt
+ 
+# ── Core change from v6: rfdetr replaces transformers RT-DETR ──────────────
+rfdetr>=1.6.2           # RF-DETR Large (pulls in supervision, peft, torchvision)
+ 
+# ── Pose estimation ────────────────────────────────────────────────────────
+transformers>=4.46.0    # ViTPose support (VitPoseForPoseEstimation)
+ 
+# ── Vision / compute ──────────────────────────────────────────────────────
+torch>=2.1.0            # with matching CUDA build if using GPU
+torchvision>=0.16.0     # required by rfdetr
+opencv-python>=4.8.0    # video I/O and drawing
+Pillow>=10.0.0          # image conversion
+ 
+# ── Already pulled by rfdetr (listed for clarity) ─────────────────────────
+supervision>=0.27.0     # rfdetr returns sv.Detections
+numpy>=1.24.0
+streamlit>=1.37.0       # interactive local web UI
+imageio-ffmpeg>=0.5.1   # bundled ffmpeg for browser-compatible H.264 export
+
+# ── Stroke classification training/inference ─────────────────────────────
+scikit-learn>=1.3.0     # RandomForest stroke classifier
+joblib>=1.3.0           # model serialization

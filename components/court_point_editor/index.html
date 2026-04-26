@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Court Point Editor</title>
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: transparent;
+      font-family: sans-serif;
+    }
+    #root {
+      width: 100%;
+    }
+    #wrapper {
+      position: relative;
+      display: inline-block;
+      user-select: none;
+      touch-action: none;
+      border-radius: 14px;
+      overflow: hidden;
+      box-shadow: 0 6px 24px rgba(0, 0, 0, 0.14);
+    }
+    #bg {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+    #overlay {
+      position: absolute;
+      inset: 0;
+      overflow: visible;
+    }
+    .kp {
+      cursor: grab;
+    }
+    .kp.dragging {
+      cursor: grabbing;
+    }
+    .kp-label {
+      fill: white;
+      font-size: 14px;
+      font-weight: 700;
+      paint-order: stroke;
+      stroke: rgba(0, 0, 0, 0.65);
+      stroke-width: 3px;
+      stroke-linejoin: round;
+    }
+    .hint {
+      margin-top: 10px;
+      color: rgba(49, 51, 63, 0.8);
+      font-size: 13px;
+    }
+  </style>
+</head>
+<body>
+  <div id="root">
+    <div id="wrapper">
+      <img id="bg" alt="Court preview" />
+      <svg id="overlay"></svg>
+    </div>
+    <div class="hint">Drag the yellow points directly on the image. Release to apply the new geometry.</div>
+  </div>
+
+  <script>
+    const Streamlit = {
+      setComponentReady() {
+        window.parent.postMessage(
+          { isStreamlitMessage: true, type: "streamlit:componentReady", apiVersion: 1 },
+          "*"
+        );
+      },
+      setFrameHeight(height) {
+        window.parent.postMessage(
+          { isStreamlitMessage: true, type: "streamlit:setFrameHeight", height },
+          "*"
+        );
+      },
+      setComponentValue(value) {
+        window.parent.postMessage(
+          { isStreamlitMessage: true, type: "streamlit:setComponentValue", value },
+          "*"
+        );
+      },
+      RENDER_EVENT: "streamlit:render",
+      events: {
+        addEventListener(type, handler) {
+          window.addEventListener("message", (event) => {
+            if (!event.data || event.data.type !== type) return;
+            handler({ detail: event.data });
+          });
+        },
+      },
+    };
+
+    const wrapper = document.getElementById("wrapper");
+    const bg = document.getElementById("bg");
+    const overlay = document.getElementById("overlay");
+    const root = document.getElementById("root");
+
+    let currentPoints = [];
+    let scale = 1;
+    let dragIndex = null;
+    let displayWidth = 0;
+    let displayHeight = 0;
+    let naturalWidth = 0;
+    let naturalHeight = 0;
+    let argsCache = null;
+    let lastPointsVersion = null;
+    let lastImage = null;
+
+    function setFrameHeight() {
+      const h = Math.ceil(root.getBoundingClientRect().height || 500);
+      Streamlit.setFrameHeight(h + 8);
+    }
+
+    function clamp(v, min, max) {
+      return Math.max(min, Math.min(max, v));
+    }
+
+    function sendValue() {
+      Streamlit.setComponentValue(currentPoints);
+    }
+
+    function pointToDisplay(pt) {
+      return [pt[0] * scale, pt[1] * scale];
+    }
+
+    function redraw() {
+      overlay.innerHTML = "";
+      overlay.setAttribute("width", displayWidth);
+      overlay.setAttribute("height", displayHeight);
+      overlay.setAttribute("viewBox", `0 0 ${displayWidth} ${displayHeight}`);
+
+      currentPoints.forEach((pt, idx) => {
+        const [x, y] = pointToDisplay(pt);
+
+        const halo = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        halo.setAttribute("cx", x);
+        halo.setAttribute("cy", y);
+        halo.setAttribute("r", 7);
+        halo.setAttribute("fill", "rgba(255,255,255,0.95)");
+        overlay.appendChild(halo);
+
+        const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        circle.setAttribute("cx", x);
+        circle.setAttribute("cy", y);
+        circle.setAttribute("r", 4.25);
+        circle.setAttribute("fill", "rgba(255, 214, 10, 0.95)");
+        circle.setAttribute("stroke", "#ef4444");
+        circle.setAttribute("stroke-width", "1.2");
+        circle.classList.add("kp");
+        circle.dataset.index = idx;
+        overlay.appendChild(circle);
+
+        const label = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        label.setAttribute("x", x + 12);
+        label.setAttribute("y", y - 12);
+        label.setAttribute("class", "kp-label");
+        label.textContent = String(idx);
+        overlay.appendChild(label);
+      });
+
+      setFrameHeight();
+    }
+
+    function positionFromEvent(event) {
+      const rect = overlay.getBoundingClientRect();
+      const x = clamp(event.clientX - rect.left, 0, rect.width);
+      const y = clamp(event.clientY - rect.top, 0, rect.height);
+      return [x / scale, y / scale];
+    }
+
+    function onPointerMove(event) {
+      if (dragIndex === null) return;
+      event.preventDefault();
+      const [x, y] = positionFromEvent(event);
+      currentPoints[dragIndex] = [x, y];
+      redraw();
+    }
+
+    function endDrag() {
+      if (dragIndex === null) return;
+      dragIndex = null;
+      redraw();
+      sendValue();
+    }
+
+    overlay.addEventListener("pointerdown", (event) => {
+      const target = event.target;
+      if (!target.classList.contains("kp")) return;
+      dragIndex = Number(target.dataset.index);
+      target.classList.add("dragging");
+      overlay.setPointerCapture(event.pointerId);
+    });
+
+    overlay.addEventListener("pointermove", onPointerMove);
+    overlay.addEventListener("pointerup", endDrag);
+    overlay.addEventListener("pointercancel", endDrag);
+    overlay.addEventListener("lostpointercapture", endDrag);
+
+    function applyArgs() {
+      const args = argsCache || {};
+      const nextVersion = Number(args.points_version || 0);
+      const imageChanged = args.image !== lastImage;
+      const shouldResetPoints =
+        imageChanged ||
+        lastPointsVersion === null ||
+        nextVersion !== lastPointsVersion ||
+        currentPoints.length === 0;
+
+      if (shouldResetPoints) {
+        currentPoints = (args.points || []).map((pt) => [Number(pt[0]), Number(pt[1])]);
+        lastPointsVersion = nextVersion;
+      }
+
+      const targetWidth = Number(args.width || 1100);
+
+      naturalWidth = bg.naturalWidth || targetWidth;
+      naturalHeight = bg.naturalHeight || 600;
+      scale = Math.min(targetWidth / naturalWidth, 1);
+      displayWidth = Math.round(naturalWidth * scale);
+      displayHeight = Math.round(naturalHeight * scale);
+
+      wrapper.style.width = `${displayWidth}px`;
+      bg.style.width = `${displayWidth}px`;
+      bg.style.height = `${displayHeight}px`;
+      overlay.style.width = `${displayWidth}px`;
+      overlay.style.height = `${displayHeight}px`;
+
+      redraw();
+    }
+
+    function onRender(event) {
+      argsCache = event.detail.args;
+      if (argsCache.image) {
+        lastImage = argsCache.image;
+        bg.src = argsCache.image;
+      }
+      if (bg.complete && bg.naturalWidth > 0) {
+        applyArgs();
+      }
+    }
+
+    bg.addEventListener("load", applyArgs);
+
+    Streamlit.events.addEventListener(Streamlit.RENDER_EVENT, onRender);
+    Streamlit.setComponentReady();
+    setFrameHeight();
+  </script>
+</body>
+</html>
